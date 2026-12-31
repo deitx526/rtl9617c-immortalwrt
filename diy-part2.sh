@@ -58,3 +58,38 @@ fi
 echo "=========================================="
 echo "diy-part2.sh 完成"
 echo "=========================================="
+
+
+# ---------------------------------------------------------
+# 3. 内核 BTF 兜底（honk / dae 的 eBPF CO-RE 需要 /sys/kernel/btf/vmlinux）
+#    generic config 里 CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT=y 与 taurus
+#    config 里的 CONFIG_DEBUG_INFO_DWARF4=y 同属一个 choice，二义会让
+#    oldconfig 把整组 DEBUG_INFO 退回，所以先清掉 generic 的默认项。
+#    taurus config 里再按“最后出现者生效”重写一遍这几项。
+# ---------------------------------------------------------
+GEN_CFG="target/linux/generic/config-6.18"
+TAU_CFG="target/linux/taurus/config-6.18"
+
+if [ -f "$GEN_CFG" ]; then
+  sed -i '/^CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT=y/d' "$GEN_CFG" || true
+  grep -q '^# CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT is not set' "$GEN_CFG" || \
+    printf '# CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT is not set\n' >> "$GEN_CFG"
+fi
+
+if [ -f "$TAU_CFG" ]; then
+  sed -i -E '/^#? ?CONFIG_DEBUG_(KERNEL|INFO|INFO_DWARF4|INFO_BTF|INFO_NONE)[= ]/d' "$TAU_CFG" || true
+  cat >> "$TAU_CFG" <<'BTFCFG'
+# —— 内核 BTF（honk / dae 需要 CO-RE），由 diy-part2.sh 写入 ——
+CONFIG_DEBUG_KERNEL=y
+CONFIG_DEBUG_INFO=y
+# CONFIG_DEBUG_INFO_NONE is not set
+# CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT is not set
+CONFIG_DEBUG_INFO_DWARF4=y
+CONFIG_DEBUG_INFO_BTF=y
+BTFCFG
+fi
+
+echo "=== 内核 BTF 预检 ==="
+echo "pahole: $(command -v pahole || echo 未找到) $(pahole --version 2>/dev/null || true)"
+grep -nE '^CONFIG_DEBUG_(KERNEL|INFO|INFO_DWARF4|INFO_BTF)=|CONFIG_DEBUG_INFO_(NONE|DWARF_TOOLCHAIN_DEFAULT)' "$TAU_CFG" || true
+grep -n 'DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT' "$GEN_CFG" || true
