@@ -89,3 +89,9 @@ runs:
 
         echo "✅ 编译依赖就绪，时区=$(timedatectl show -p Timezone --value)"
         df -hT /workdir | tail -1
+
+    - name: 安装 pahole（内核 BTF 生成）
+      shell: bash
+      run: |
+        sudo -E apt-get -qq install -y dwarves
+        pahole --version
