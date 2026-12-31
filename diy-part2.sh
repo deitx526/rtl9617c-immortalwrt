@@ -105,3 +105,24 @@ for f in "$GEN_CFG" "$TAU_CFG"; do
 done
 echo "=== 内核 BTF 预检 v2（REDUCED/SPLIT 已关） ==="
 grep -nE 'CONFIG_DEBUG_INFO_(REDUCED|SPLIT|BTF)' "$TAU_CFG" || true
+# ---------------------------------------------------------
+# 4. BTF 的真正开关在 buildroot 的 .config（CONFIG_KERNEL_*）
+#    include/kernel-defaults.mk 第 119 行会把 .config 里所有 CONFIG_KERNEL_*
+#    改名成 CONFIG_* 后追加到内核 .config 末尾，优先级高于 target config，
+#    所以只在 target/linux/*/config-6.18 里改是没用的（Run 9 已实测）。
+#    Config-kernel.in：KERNEL_DEBUG_INFO_REDUCED 对 taurus 默认 y，
+#    KERNEL_DEBUG_INFO_BTF 只在白名单 target + BUILDBOT 时默认 y。
+# ---------------------------------------------------------
+if [ -f .config ]; then
+  sed -i -E '/CONFIG_KERNEL_DEBUG_INFO(_NONE|_BTF|_REDUCED)?(=| is not set)/d' .config
+  {
+    echo 'CONFIG_KERNEL_DEBUG_INFO=y'
+    echo '# CONFIG_KERNEL_DEBUG_INFO_NONE is not set'
+    echo '# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set'
+    echo 'CONFIG_KERNEL_DEBUG_INFO_BTF=y'
+  } >> .config
+  echo "=== buildroot KERNEL_DEBUG_INFO 开关 ==="
+  grep -nE 'CONFIG_KERNEL_DEBUG_INFO' .config || true
+else
+  echo "::warning::.config 不存在，BTF 开关未写入"
+fi
