@@ -93,3 +93,15 @@ echo "=== 内核 BTF 预检 ==="
 echo "pahole: $(command -v pahole || echo 未找到) $(pahole --version 2>/dev/null || true)"
 grep -nE '^CONFIG_DEBUG_(KERNEL|INFO|INFO_DWARF4|INFO_BTF)=|CONFIG_DEBUG_INFO_(NONE|DWARF_TOOLCHAIN_DEFAULT)' "$TAU_CFG" || true
 grep -n 'DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT' "$GEN_CFG" || true
+# ---------------------------------------------------------
+# 3.1 关键修正：DEBUG_INFO_REDUCED=y 会让 CONFIG_DEBUG_INFO_BTF 整条被丢弃
+#     （lib/Kconfig.debug: DEBUG_INFO_BTF depends on !DEBUG_INFO_SPLIT && !DEBUG_INFO_REDUCED）
+#     Run 8 实测内核 .config：DEBUG_KERNEL/DEBUG_INFO/DWARF4 都进了，但 REDUCED=y 挡住 BTF。
+# ---------------------------------------------------------
+for f in "$GEN_CFG" "$TAU_CFG"; do
+  [ -f "$f" ] || continue
+  sed -i -E '/^CONFIG_DEBUG_INFO_(REDUCED|SPLIT)=y/d; /^# CONFIG_DEBUG_INFO_(REDUCED|SPLIT) is not set/d' "$f" || true
+  printf '# CONFIG_DEBUG_INFO_REDUCED is not set\n# CONFIG_DEBUG_INFO_SPLIT is not set\n' >> "$f"
+done
+echo "=== 内核 BTF 预检 v2（REDUCED/SPLIT 已关） ==="
+grep -nE 'CONFIG_DEBUG_INFO_(REDUCED|SPLIT|BTF)' "$TAU_CFG" || true
