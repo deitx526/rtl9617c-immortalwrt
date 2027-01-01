@@ -279,6 +279,7 @@ ADD_PASSWALL2="${ADD_PASSWALL2:-false}"   # luci-app-passwall2
 ADD_OPENCLASH="${ADD_OPENCLASH:-false}"   # luci-app-openclash ⚠ 依赖 Ruby/Rust，编译极慢
 ADD_MOSDNS="${ADD_MOSDNS:-false}"         # luci-app-mosdns
 ADD_LUCKY="${ADD_LUCKY:-false}"           # luci-app-lucky（DDNS + 反向代理）
+ADD_HONK="${ADD_HONK:-false}"             # honk（eBPF 透明代理，kenzok8/openwrt-honk feed）
 
 USES_IMMORTAL_LUCI=false
 if [ -f feeds.conf.default ] && grep -qi 'immortalwrt/luci' feeds.conf.default; then
@@ -379,6 +380,35 @@ if [ "$ADD_LUCKY" = "true" ]; then
   fi
   if [ ! -f "$PKG_DIR/luci-app-lucky/luci-app-lucky/Makefile" ] && [ ! -f "$PKG_DIR/luci-app-lucky/Makefile" ]; then
     echo "::error::luci-app-lucky 目录结构不符（缺少 luci-app-lucky/Makefile）"
+    exit 1
+  fi
+fi
+
+# ---------------------------------------------------------
+# honk（eBPF 透明代理）
+#   feed: kenzok8/openwrt-honk，包含两个包：
+#     - honk           预编译 honk-core（aarch64 / x86_64，无需 Rust/Zig）
+#     - luci-app-honk  LuCI 面板 + Doona 面板资源
+#   依赖（kmod-sched-core / kmod-sched-bpf / kmod-veth / kmod-nft-queue /
+#         v2ray-geoip / v2ray-geosite 等）由包自己的 DEPENDS 自动 select；
+#   其中 v2ray-geoip / v2ray-geosite 由 immortalwrt packages feed 的
+#   v2ray-geodata 提供，无需再引入 kenzok8/small feed。
+#   运行期要求内核 CONFIG_DEBUG_INFO_BTF / CGROUP_BPF / NET_NS，
+#   已在 target/linux/taurus/config-6.18 中补齐。
+# ---------------------------------------------------------
+if [ "$ADD_HONK" = "true" ]; then
+  HONK_FEED="${GITHUB_WORKSPACE:-$PWD}/honk-feed"
+  if ! clone https://github.com/kenzok8/openwrt-honk.git "$HONK_FEED" main; then
+    echo "::error::kenzok8/openwrt-honk 拉取失败"
+    exit 1
+  fi
+  if [ -f "$HONK_FEED/honk/Makefile" ] && [ -f "$HONK_FEED/luci-app-honk/Makefile" ]; then
+    if ! grep -q 'src-link honk ' feeds.conf.default; then
+      echo "src-link honk $HONK_FEED" >> feeds.conf.default
+      echo "✅ 已追加 honk feed: $HONK_FEED"
+    fi
+  else
+    echo "::error::$HONK_FEED 缺少 honk/ 或 luci-app-honk/ 的 Makefile"
     exit 1
   fi
 fi

@@ -98,6 +98,11 @@ on:
         required: false
         default: false
         type: boolean
+      honk:
+        description: '可选插件：honk（eBPF 透明代理，拉取 kenzok8/openwrt-honk feed；extra_packages 还要填 honk luci-app-honk）'
+        required: false
+        default: false
+        type: boolean
       wireguard:
         description: '可选插件：WireGuard（wireguard-tools + luci-proto-wireguard）'
         required: false
@@ -275,6 +280,7 @@ jobs:
         ADD_PASSWALL2: ${{ github.event.inputs.passwall2 || 'false' }}
         ADD_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
         ADD_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
+        ADD_HONK: ${{ github.event.inputs.honk || 'false' }}
         ADD_FTTR: ${{ github.event.inputs.rtl9617c_fttr || 'true' }}
         ADD_FXS: ${{ github.event.inputs.rtl9617c_fxs || 'true' }}
       run: |
