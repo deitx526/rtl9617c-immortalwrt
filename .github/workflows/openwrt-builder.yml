@@ -1044,7 +1044,26 @@ jobs:
         #   → 这一步把它删残 → sing-box 1.14.3 编译失败。
         find dl -maxdepth 1 -type f -size -1024c -printf '%s\t%p\n' -exec rm -f {} + || true
 
-    - name: Compile the firmware
+        - name: 修复 host libtool m4（musl-fts autoreconf 依赖）
+      run: |
+        cd openwrt
+        HOSTM4=staging_dir/host/share/aclocal
+        PKGM4=staging_dir/hostpkg/share/aclocal
+        mkdir -p "$HOSTM4" "$PKGM4"
+        echo "aclocal ac-dir: $($PWD/staging_dir/host/bin/aclocal --print-ac-dir 2>/dev/null || echo NA)"
+        if [ ! -f "$HOSTM4/libtool.m4" ]; then
+          echo "::warning::libtool.m4 缺失，强制重建 tools/libtool"
+          rm -f staging_dir/host/stamp/.libtool_installed staging_dir/host/stamp/.libtool_prepared
+          make -C tools/libtool compile || true
+        fi
+        for d in "$HOSTM4" "$PKGM4"; do
+          for f in libtool.m4 ltoptions.m4 ltsugar.m4 ltversion.m4 lt~obsolete.m4; do
+            if [ ! -f "$d/$f" ] && [ -f "/usr/share/aclocal/$f" ]; then cp -a "/usr/share/aclocal/$f" "$d/$f"; fi
+          done
+        done
+        echo "ACLOCAL_PATH=$PWD/$HOSTM4:$PWD/$PKGM4" >> "$GITHUB_ENV"
+        ls -l "$HOSTM4"/libtool*.m4 "$PKGM4"/libtool*.m4 2>/dev/null || echo "::error::仍无 libtool.m4"
+- name: Compile the firmware
       id: compile
       run: |
         cd openwrt
