@@ -1044,7 +1044,7 @@ jobs:
         #   → 这一步把它删残 → sing-box 1.14.3 编译失败。
         find dl -maxdepth 1 -type f -size -1024c -printf '%s\t%p\n' -exec rm -f {} + || true
 
-        - name: 修复 host libtool m4（musl-fts autoreconf 依赖）
+    - name: 修复 host libtool m4（musl-fts autoreconf 依赖）
       run: |
         cd openwrt
         HOSTM4=staging_dir/host/share/aclocal
@@ -1063,7 +1063,8 @@ jobs:
         done
         echo "ACLOCAL_PATH=$PWD/$HOSTM4:$PWD/$PKGM4" >> "$GITHUB_ENV"
         ls -l "$HOSTM4"/libtool*.m4 "$PKGM4"/libtool*.m4 2>/dev/null || echo "::error::仍无 libtool.m4"
-- name: Compile the firmware
+
+    - name: Compile the firmware
       id: compile
       run: |
         cd openwrt
