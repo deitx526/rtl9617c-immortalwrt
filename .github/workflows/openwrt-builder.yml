@@ -1064,6 +1064,26 @@ jobs:
         echo "ACLOCAL_PATH=$PWD/$HOSTM4:$PWD/$PKGM4" >> "$GITHUB_ENV"
         ls -l "$HOSTM4"/libtool*.m4 "$PKGM4"/libtool*.m4 2>/dev/null || echo "::error::仍无 libtool.m4"
 
+    - name: 预检 musl-fts（只跑 musl-fts，暴露 configure 原文）
+      run: |
+        cd openwrt
+        ROOT=$(pwd)
+        echo "ROOT=$ROOT"
+        echo "aclocal=$(command -v aclocal) automake=$(command -v automake) libtool=$(command -v libtool)"
+        echo "ACLOCAL_PATH=$ACLOCAL_PATH"
+        ls -l "$ROOT/staging_dir/host/share/aclocal/libtool.m4" "$ROOT/staging_dir/hostpkg/share/aclocal/libtool.m4" || true
+        if make package/libs/musl-fts/clean V=s > /tmp/fts_clean.log 2>&1; then echo "clean ok"; else echo "clean failed (ignored)"; fi
+        rc=0
+        make package/libs/musl-fts/compile V=s > /tmp/fts.log 2>&1 || rc=$?
+        echo "fts_compile_exit=$rc"
+        echo "=== fts.log tail 150 ==="
+        tail -150 /tmp/fts.log || true
+        BD=$(find build_dir -maxdepth 4 -type d -name "musl-fts-*" | head -1)
+        echo "BD=$BD"
+        ls -la "$BD" 2>/dev/null | head -40 || true
+        if [ -n "$BD" ] && [ -f "$BD/config.log" ]; then echo "=== config.log tail 80 ==="; tail -80 "$BD/config.log"; fi
+        if [ "$rc" != "0" ]; then echo "::error::musl-fts 预检失败 rc=$rc"; exit 1; fi
+
     - name: Compile the firmware
       id: compile
       run: |
