@@ -346,6 +346,26 @@ if [ "$ADD_OPENCLASH" = "true" ]; then
     echo "::error::luci-app-openclash Makefile 不存在（OpenClash 仓库结构可能变化）"
     exit 1
   fi
+  # OpenClash 的 Makefile 没有 include luci.mk，缺 luci-base/host 构建依赖，
+  # 并行编译时 po2lmo 宿主工具还没生成就会报 "po2lmo: command not found"（Error 127）。
+  # 这里显式补上，让 luci-base/host 先编译出 po2lmo。
+  if ! grep -q '^PKG_BUILD_DEPENDS' "$PKG_DIR/luci-app-openclash/Makefile"; then
+    python3 - "$PKG_DIR/luci-app-openclash/Makefile" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+if "luci-base/host" not in s:
+    s = s.replace("include $(INCLUDE_DIR)/package.mk",
+                  "PKG_BUILD_DEPENDS:=luci-base/host\n\ninclude $(INCLUDE_DIR)/package.mk", 1)
+    open(p, "w", encoding="utf-8").write(s)
+PYEOF
+    if grep -q 'luci-base/host' "$PKG_DIR/luci-app-openclash/Makefile"; then
+      echo "✅ 已为 luci-app-openclash 补上 PKG_BUILD_DEPENDS:=luci-base/host（po2lmo 依赖）"
+    else
+      echo "::error::luci-app-openclash Makefile 补 PKG_BUILD_DEPENDS 失败"
+      exit 1
+    fi
+  fi
 fi
 
 # ---------------------------------------------------------
