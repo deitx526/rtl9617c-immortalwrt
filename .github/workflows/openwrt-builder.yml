@@ -1044,44 +1044,50 @@ jobs:
         #   → 这一步把它删残 → sing-box 1.14.3 编译失败。
         find dl -maxdepth 1 -type f -size -1024c -printf '%s\t%p\n' -exec rm -f {} + || true
 
-    - name: 修复 host libtool m4（musl-fts autoreconf 依赖）
+    - name: 修复 host libtool m4（对齐 OpenWrt libtool 2.5.4）
       run: |
         cd openwrt
         HOSTM4=staging_dir/host/share/aclocal
         PKGM4=staging_dir/hostpkg/share/aclocal
         mkdir -p "$HOSTM4" "$PKGM4"
-        echo "aclocal ac-dir: $($PWD/staging_dir/host/bin/aclocal --print-ac-dir 2>/dev/null || echo NA)"
-        if [ ! -f "$HOSTM4/libtool.m4" ]; then
-          echo "::warning::libtool.m4 缺失，强制重建 tools/libtool"
-          rm -f staging_dir/host/stamp/.libtool_installed staging_dir/host/stamp/.libtool_prepared
-          make -C tools/libtool compile || true
-        fi
+        echo "=== 清理可能残留的旧版(2.4.x)宏 ==="
         for d in "$HOSTM4" "$PKGM4"; do
-          for f in libtool.m4 ltoptions.m4 ltsugar.m4 ltversion.m4 lt~obsolete.m4; do
-            if [ ! -f "$d/$f" ] && [ -f "/usr/share/aclocal/$f" ]; then cp -a "/usr/share/aclocal/$f" "$d/$f"; fi
-          done
+          rm -f "$d/libtool.m4" "$d/ltoptions.m4" "$d/ltsugar.m4" "$d/ltversion.m4" "$d/lt~obsolete.m4"
+          ls -l "$d"/libtool*.m4 2>/dev/null || echo "$d 已清空 libtool 宏"
         done
-        echo "ACLOCAL_PATH=$PWD/$HOSTM4:$PWD/$PKGM4" >> "$GITHUB_ENV"
-        ls -l "$HOSTM4"/libtool*.m4 "$PKGM4"/libtool*.m4 2>/dev/null || echo "::error::仍无 libtool.m4"
+        echo "=== 强制重建 tools/libtool（其自带 2.5.4 宏） ==="
+        rm -f staging_dir/host/stamp/.libtool_installed staging_dir/host/stamp/.libtool_prepared
+        make -C tools/libtool/compile V=s || true
+        echo "=== 校验 staging aclocal 里的 libtool 宏版本 ==="
+        for d in "$HOSTM4" "$PKGM4"; do
+          if [ -f "$d/libtool.m4" ]; then
+            echo "-- $d/libtool.m4"; grep -m3 -E "macro_version|macro_revision" "$d/libtool.m4" || true
+          else
+            echo "::warning::$d/libtool.m4 不存在，尝试从 build_dir 回填"
+            SRCM4=$(find build_dir/host -maxdepth 4 -type f -name libtool.m4 2>/dev/null | head -1)
+            echo "SRCM4=$SRCM4"
+            if [ -n "$SRCM4" ]; then
+              SRC=$(dirname "$SRCM4")
+              for f in libtool.m4 ltoptions.m4 ltsugar.m4 ltversion.m4 lt~obsolete.m4; do
+                [ -f "$SRC/$f" ] && cp -a "$SRC/$f" "$d/$f"
+              done
+              grep -m3 -E "macro_version|macro_revision" "$d/libtool.m4" || true
+            fi
+          fi
+        done
+        echo "=== host/bin 工具版本 ==="
+        staging_dir/host/bin/libtoolize --version 2>/dev/null | head -1 || echo NO_LIBTOOLIZE
 
-    - name: 预检 musl-fts（只跑 musl-fts，暴露 configure 原文）
+    - name: 预检 musl-fts（单包 V=s，失败即止）
       run: |
         cd openwrt
-        ROOT=$(pwd)
-        echo "ROOT=$ROOT"
-        echo "aclocal=$(command -v aclocal) automake=$(command -v automake) libtool=$(command -v libtool)"
-        echo "ACLOCAL_PATH=$ACLOCAL_PATH"
-        ls -l "$ROOT/staging_dir/host/share/aclocal/libtool.m4" "$ROOT/staging_dir/hostpkg/share/aclocal/libtool.m4" || true
         if make package/libs/musl-fts/clean V=s > /tmp/fts_clean.log 2>&1; then echo "clean ok"; else echo "clean failed (ignored)"; fi
         rc=0
         make package/libs/musl-fts/compile V=s > /tmp/fts.log 2>&1 || rc=$?
         echo "fts_compile_exit=$rc"
-        echo "=== fts.log tail 150 ==="
-        tail -150 /tmp/fts.log || true
+        tail -80 /tmp/fts.log || true
         BD=$(find build_dir -maxdepth 4 -type d -name "musl-fts-*" | head -1)
-        echo "BD=$BD"
-        ls -la "$BD" 2>/dev/null | head -40 || true
-        if [ -n "$BD" ] && [ -f "$BD/config.log" ]; then echo "=== config.log tail 80 ==="; tail -80 "$BD/config.log"; fi
+        [ -n "$BD" ] && (ls -la "$BD" | head -25; [ -f "$BD/m4/libtool.m4" ] && grep -m2 -E "macro_version" "$BD/m4/libtool.m4") || true
         if [ "$rc" != "0" ]; then echo "::error::musl-fts 预检失败 rc=$rc"; exit 1; fi
 
     - name: Compile the firmware
