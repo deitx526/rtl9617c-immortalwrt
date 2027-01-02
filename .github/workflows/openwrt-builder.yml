@@ -761,6 +761,23 @@ jobs:
           fi
         done < "$OPTIONAL_PACKAGES_FILE"
         if [ -n "$MISS" ]; then
+          echo "::group::DEBUG 可选包被 defconfig 剔除的原因"
+          echo "--- 相关符号在 .config 中的状态 ---"
+          grep -nE "^CONFIG_PACKAGE_(rtl9617c-fxs-v90d|rtl9617c-fxs-h248|rtl9617c-fxs|kmod-rtl9617c-fxs|ppp|kmod-ppp|kmod-mppe|shellsync|kmod-slhc|kmod-lib-crc-ccitt)=|^# CONFIG_PACKAGE_(rtl9617c-fxs-v90d|rtl9617c-fxs-h248|rtl9617c-fxs|kmod-rtl9617c-fxs|ppp|kmod-ppp|kmod-mppe|shellsync|kmod-slhc|kmod-lib-crc-ccitt) " .config || echo "(无匹配)"
+          echo "--- 生成的 Kconfig 依赖片段 ---"
+          for sym in rtl9617c-fxs-v90d ppp kmod-ppp; do
+            echo "### config PACKAGE_${sym}"
+            awk -v pat="^config PACKAGE_${sym}$" '$0 ~ pat {f=1} f {print} f && /^$/ {exit}' tmp/.config-package.in 2>/dev/null | head -30 || true
+          done
+          echo "--- defconfig 完整告警 ---"
+          if [ -f "${RUNNER_TEMP}/defconfig.log" ]; then
+            grep -nE "warning|error|recursive|dependency|select|unmet" "${RUNNER_TEMP}/defconfig.log" | head -60 || echo "(defconfig.log 无告警关键字)"
+            echo "--- defconfig.log 末尾 40 行 ---"
+            tail -40 "${RUNNER_TEMP}/defconfig.log"
+          else
+            echo "(找不到 defconfig.log)"
+          fi
+          echo "::endgroup::"
           echo "::error::以下可选插件/额外包在 defconfig 后没有生效:$MISS"
           echo "::error::请检查包名是否存在于 feeds，或依赖是否满足（插件源是否拉取成功）"
           exit 1
