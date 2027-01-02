@@ -8,8 +8,9 @@
 # 环境变量：
 #   OPT_RTL9617C_PON / OPT_RTL9617C_PE / OPT_RTL9617C_QOS_V2 /
 #   OPT_RTL9617C_QOS_V1 / OPT_RTL9617C_IPTV_V2 / OPT_RTL9617C_MULTIWAN /
-#   OPT_RTL9617C_STATUS_TEMP
-#       true | false（PON/PE/QoS-v2/IPTV/状态挂件默认 true，QoS-v1/MultiWAN 默认 false）
+#   OPT_RTL9617C_STATUS_TEMP / OPT_RTL9617C_FXS / OPT_RTL9617C_FXS_V90D
+#       true | false（PON/PE/QoS-v2/IPTV/状态挂件/FXS 默认 true，
+#       QoS-v1/MultiWAN/FXS 56k 复古拨号默认 false）
 #   OPT_OPENCLASH / OPT_PASSWALL2 / OPT_MOSDNS / OPT_LUCKY / OPT_WIREGUARD
 #       true | false（默认 false）
 #   EXTRA_PACKAGES
@@ -109,6 +110,18 @@ fi
 if [ "${OPT_RTL9617C_STATUS_TEMP:-true}" = "true" ]; then
   echo "--- 9617c 组件: 状态页温度挂件 ---"
   enable_pkg luci-app-rtl9617c-status-temp
+fi
+
+# 可选 56k 复古拨号（rtl9617c-fxs-v90d）与 H.248 共享 /dev/fxs0，只能二选一。
+# 启用 v90d 时 diy-part1.sh 已把 H.248 从机型 DEVICE_PACKAGES 中替换掉，这里再兜底禁用。
+if [ "${OPT_RTL9617C_FXS_V90D:-false}" = "true" ]; then
+  if [ "${OPT_RTL9617C_FXS:-true}" != "true" ]; then
+    echo "::error::rtl9617c_fxs_v90d（56k 复古拨号）依赖 rtl9617c_fxs，请同时开启 FXS 电话组件"
+    exit 1
+  fi
+  echo "--- 9617c 组件: 可选 56k 复古拨号（与 H.248 互斥）---"
+  enable_pkg rtl9617c-fxs-v90d
+  disable_pkg rtl9617c-fxs-h248
 fi
 
 if [ "${OPT_OPENCLASH:-false}" = "true" ]; then

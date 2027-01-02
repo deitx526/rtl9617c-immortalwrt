@@ -17,6 +17,8 @@ set -o pipefail
 ADD_FTTR="${ADD_FTTR:-true}"
 # 是否注入 FXS 电话组件（workflow_dispatch 的 rtl9617c_fxs 开关，默认开）
 ADD_FXS="${ADD_FXS:-true}"
+# 是否启用可选 56k 复古拨号（workflow_dispatch 的 rtl9617c_fxs_v90d 开关，默认关）
+ADD_FXS_V90D="${ADD_FXS_V90D:-false}"
 
 echo "=========================================="
 echo "拉取可选插件 (diy-part1.sh - RTL9617C)"
@@ -52,37 +54,56 @@ path = sys.argv[1]
 s = open(path, encoding="utf-8").read()
 add_fttr = os.environ.get("ADD_FTTR", "true").strip().lower() == "true"
 add_fxs = os.environ.get("ADD_FXS", "true").strip().lower() == "true"
+add_v90d = os.environ.get("ADD_FXS_V90D", "false").strip().lower() == "true"
+
+if add_v90d and not add_fxs:
+    print("::error::rtl9617c_fxs_v90d（56k 复古拨号）依赖 rtl9617c_fxs，请同时开启 FXS 电话组件")
+    sys.exit(1)
 
 if "RTL9617C_FXS_PACKAGES :=" not in s:
     print("::warning::源码 image/Makefile 没有 RTL9617C_FXS_PACKAGES，跳过按机型功能包注入")
     sys.exit(2)
 
 FTTR_VAR = "RTL9617C_TYFZA1_FTTR_PACKAGES"
+VOICE_PKG = "rtl9617c-fxs-v90d" if add_v90d else "rtl9617c-fxs-h248"
 
-if FTTR_VAR not in s:
-    m = re.search(
-        r"(?m)^RTL9617C_FXS_PACKAGES[ \t]*:=[ \t]*\\\n"
-        r"[ \t]*audio-support kmod-rtl9617c-fxs rtl9617c-fxs-tools[ \t]*$",
-        s,
-    )
-    if m:
+FXS_BASE_TOKENS = ["audio-support", "kmod-rtl9617c-fxs", "rtl9617c-fxs-tools"]
+FXS_FULL_PREFIX = ["audio-support", "kmod-sound-core", "kmod-rtl9617c-fxs", "rtl9617c-fxs-tools"]
+FXS_FULL_SUFFIX = ["luci-app-rtl9617c-fxs", "luci-i18n-rtl9617c-fxs-zh-cn"]
+FXS_KNOWN_TOKENS = {
+    tuple(FXS_BASE_TOKENS),
+    tuple(FXS_FULL_PREFIX + ["rtl9617c-fxs-h248"] + FXS_FULL_SUFFIX),
+    tuple(FXS_FULL_PREFIX + ["rtl9617c-fxs-v90d"] + FXS_FULL_SUFFIX),
+}
+
+# 匹配整个 RTL9617C_FXS_PACKAGES 定义块（支持空定义、两行基础定义、已展开的多行定义）
+fxs_m = re.search(
+    r"(?m)^RTL9617C_FXS_PACKAGES[ \t]*:=[ \t]*(?:\\\n(?:[ \t]+[^\n]*\\\n)*[ \t]+[^\n]*\n|\n)",
+    s,
+)
+if fxs_m:
+    tokens = fxs_m.group(0).split(":=", 1)[1].replace("\\", " ").split()
+    if tuple(tokens) in FXS_KNOWN_TOKENS:
         if add_fxs:
-            replacement = (
+            new_block = (
                 "RTL9617C_FXS_PACKAGES := \\\n"
-                "\taudio-support kmod-sound-core kmod-rtl9617c-fxs rtl9617c-fxs-tools \\\n"
-                "\trtl9617c-fxs-h248 luci-app-rtl9617c-fxs luci-i18n-rtl9617c-fxs-zh-cn\n"
+                f"\t{' '.join(FXS_FULL_PREFIX)} \\\n"
+                f"\t{VOICE_PKG} {' '.join(FXS_FULL_SUFFIX)}\n"
             )
         else:
-            replacement = "RTL9617C_FXS_PACKAGES :=\n"
-        if add_fttr:
-            replacement += (
+            new_block = "RTL9617C_FXS_PACKAGES :=\n"
+        if add_fttr and FTTR_VAR not in s:
+            new_block += (
                 "\nRTL9617C_TYFZA1_FTTR_PACKAGES := \\\n"
                 "\topenwrt-fttr luci-app-fttr kmod-tyfza1-cane-fpga\n"
             )
-        s = s[:m.start()] + replacement + s[m.end():]
-    elif "kmod-sound-core" not in s or "luci-app-rtl9617c-fxs" not in s:
+        s = s[:fxs_m.start()] + new_block + s[fxs_m.end():]
+    else:
         print("::error::RTL9617C_FXS_PACKAGES 定义与预期不符，无法注入机型功能包")
         sys.exit(1)
+elif "kmod-sound-core" not in s or "luci-app-rtl9617c-fxs" not in s:
+    print("::error::RTL9617C_FXS_PACKAGES 定义与预期不符，无法注入机型功能包")
+    sys.exit(1)
 
 FTTR_DEVICES = [
     "tianyi_tyfza1_2p5g",

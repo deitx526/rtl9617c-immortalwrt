@@ -153,6 +153,11 @@ on:
         required: false
         default: true
         type: boolean
+      rtl9617c_fxs_v90d:
+        description: '9617c 组件：可选 56k 复古拨号（rtl9617c-fxs-v90d，与 H.248 互斥；仅带电话口的机型生效）'
+        required: false
+        default: false
+        type: boolean
 
 # =========================================================
 # 机型表（与上面 profile 下拉的 options 一一对应，改机型时两处一起改）
@@ -252,6 +257,18 @@ jobs:
             exit 1
           fi
         done
+        # 可选 56k 复古拨号（rtl9617c-fxs-v90d）依赖 FXS 基础组件，且只适用于带电话口的机型；
+        # 它与 H.248 共用 /dev/fxs0，构建时自动二选一（启用 v90d 就不再打包 H.248）。
+        if [ "${{ github.event.inputs.rtl9617c_fxs_v90d || 'false' }}" = "true" ]; then
+          case "${PROFILE}" in
+            youhua_pt1500_h10_2p5g|youhua_pt1570_h10_cu_2p5g|youhua_pt1570_h10_ct_2p5g|tianyi_tyfza1_2p5g|tianyi_tyfza1_4ge|tianyi_tyfza1_2p5g_asic|tianyi_tyfza1_4ge_asic|all) ;;
+            *) echo "::error::机型 ${PROFILE} 没有 FXS 电话口，不能启用 rtl9617c_fxs_v90d（56k 复古拨号）"; exit 1 ;;
+          esac
+          if [ "${{ github.event.inputs.rtl9617c_fxs || 'true' }}" != "true" ]; then
+            echo "::error::rtl9617c_fxs_v90d（56k 复古拨号）依赖 rtl9617c_fxs，请同时开启 FXS 电话组件"
+            exit 1
+          fi
+        fi
 
     - name: 编译环境准备
       # 与 Toolchain Builder 共用同一个 composite action，避免 apt 依赖列表两处各写一份
@@ -277,6 +294,7 @@ jobs:
         ADD_LUCKY: ${{ github.event.inputs.lucky || 'false' }}
         ADD_FTTR: ${{ github.event.inputs.rtl9617c_fttr || 'true' }}
         ADD_FXS: ${{ github.event.inputs.rtl9617c_fxs || 'true' }}
+        ADD_FXS_V90D: ${{ github.event.inputs.rtl9617c_fxs_v90d || 'false' }}
       run: |
         [ -n "$FEEDS_CONF" ] && [ -e "$FEEDS_CONF" ] && mv "$FEEDS_CONF" openwrt/feeds.conf.default
         chmod +x "$DIY_P1_SH"
@@ -373,6 +391,8 @@ jobs:
         OPT_RTL9617C_IPTV_V2: ${{ github.event.inputs.rtl9617c_iptv_v2 || 'true' }}
         OPT_RTL9617C_MULTIWAN: ${{ github.event.inputs.rtl9617c_multiwan || 'false' }}
         OPT_RTL9617C_STATUS_TEMP: ${{ github.event.inputs.rtl9617c_status_temp || 'true' }}
+        OPT_RTL9617C_FXS: ${{ github.event.inputs.rtl9617c_fxs || 'true' }}
+        OPT_RTL9617C_FXS_V90D: ${{ github.event.inputs.rtl9617c_fxs_v90d || 'false' }}
         OPT_OPENCLASH: ${{ github.event.inputs.openclash || 'false' }}
         OPT_PASSWALL2: ${{ github.event.inputs.passwall2 || 'false' }}
         OPT_MOSDNS: ${{ github.event.inputs.mosdns || 'false' }}
